@@ -1,4 +1,0 @@
-collections
-numpy
-pandas
-scipy

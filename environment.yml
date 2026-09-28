@@ -1,0 +1,15 @@
+name: is2ta
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy>=1.24
+  - pandas>=2.0
+  - scipy>=1.10
+  - matplotlib>=3.10   # boxplot(orientation=...) requires 3.10+
+  - pillow>=9.1        # Image.Resampling requires 9.1+
+  - scikit-image>=0.21
+  - pip
+  # Optional: for running notebooks
+  - ipykernel
+  - jupyterlab

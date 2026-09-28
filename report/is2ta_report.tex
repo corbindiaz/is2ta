@@ -1,0 +1,503 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% --------------------------------------------------------
+% Tau
+% LaTeX Template
+% Version 2.4.4 (28/02/2025)
+%
+% Author: 
+% Guillermo Jimenez (memo.notess1@gmail.com)
+% 
+% License:
+% Creative Commons CC BY 4.0
+% --------------------------------------------------------
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[9pt,a4paper,twocolumn,twoside]{tau-class/tau}
+
+% ---------------------------------------------------------
+% BIBLIOGRAPHY FORMATTING
+% ---------------------------------------------------------
+
+% Author names: Last, F. M.
+\DeclareNameAlias{default}{family-given}
+
+% Article title
+\DeclareFieldFormat[article]{title}{#1}
+
+% Journal name in italics
+\DeclareFieldFormat{journaltitle}{\mkbibemph{#1}}
+
+% Volume in bold
+\DeclareFieldFormat[article,periodical]{volume}{\textbf{#1}}
+
+% Remove "In:"
+\renewbibmacro{in:}{}
+
+% Use periods between bibliography units
+\renewcommand*{\newunitpunct}{\addperiod\space}
+
+% Format "et al."
+\DefineBibliographyStrings{english}{
+    andothers = {et\addabbrvspace al\adddot}
+}
+
+
+\DeclareFieldFormat{url}{}
+\DeclareFieldFormat{urldate}{}
+\renewbibmacro*{url+urldate}{}
+
+% Remove URLs, etc.
+\AtEveryBibitem{%
+    \clearfield{url}%
+\clearfield{urldate}%
+    \clearfield{eprint}%
+    \clearfield{extra}%
+    \clearfield{note}%
+}
+
+
+\let\cite\autocite
+
+
+
+
+%----------------------------------------------------------
+% TITLE
+%----------------------------------------------------------
+
+%\journalname{Example Template}
+\title{IS2TA: Signal Recovery of Analog Seismograms Through An Iterative Processes via Geometry Segments Produced by SKATE}
+
+%----------------------------------------------------------
+% AUTHORS, AFFILIATIONS AND PROFESSOR
+%----------------------------------------------------------
+
+\author[1]{Corbin Stone Diaz}
+\author[1]{Lucas Alexandre Schirbel}
+\author[1]{Sze Ka Lam}
+\author[1]{Suzan van der Lee}
+
+%----------------------------------------------------------
+
+\affil[1]{Department of Earth and Planetary Science, Northwestern University, Evanston, IL}
+
+
+%----------------------------------------------------------
+% FOOTER INFORMATION
+%----------------------------------------------------------
+
+\institution{Northwestern University}
+%\footinfo{\LaTeX\ Template}
+\theday{August 16, 2025}
+\leadauthor{Diaz et al.}
+%\course{Creative Commons CC BY 4.0}
+
+%----------------------------------------------------------
+% ABSTRACT AND KEYWORDS
+%----------------------------------------------------------
+
+%----------------------------------------------------------
+
+%\keywords{\LaTeX\ class, lab report, academic article, tau class}
+
+%----------------------------------------------------------
+
+\begin{document}
+		
+    \maketitle 
+    \thispagestyle{firststyle} 
+    % \tauabstract 
+    % \tableofcontents
+    % \linenumbers 
+    
+%----------------------------------------------------------
+
+\section{Introduction}
+
+\taustart{A} growing problem in the seismogram community is the preservation of analog seismograms. These are signals drawn on a continuously looped sheet of paper, recording seismic data as a needle moves up and down. The result is several slightly distorted horizontal \textit{traces} that display seismic data. Having these data in a digital format would be immensely useful to incorporate today's data-driven techniques in seismology. Additionally, these data are likely to decay and corrupt over time if not properly preserved. However, analog seismograms are notoriously difficult to digitize. Signals can get distorted, smudged, are faintly drawn, and often cross each other numerous times. Algorithms have to not only scan the image correctly and convert to data points, but also format and organize this data correctly into a single digital trace. 
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/010172_1220_0106_04.png}
+    \caption{Example of a paper seismogram.}
+    \label{fig:seiso}
+\end{figure}
+
+**PREVIOUS WORK
+
+SKATE is an open source digitization program that scans images and attempts to identify the traces within the seismogram [CITATION]. It does this by determining meanlines using the Hough transform, and then categorizing groups of data points as geometric segments. It does not, however, automatically map these segments to each meanline, meaning the program currently outputs sets of points without any meaningful data on how these segments are connected. Additionally, meanlines may be inaccurate, missing, or overplotted. Some segments may contain points other than seismogram data, and not all data points are always mapped to segments. To improve SKATE, then, would be to not only improve its meanline detection, but find a way to meaningfully map correct segments, and only the correct segments, to each meanline while also filling in gaps to obtain final traces.
+
+Programs such as SKATE and DigitSeis have been developed to reconstruct these signals, but are not perfect. Most current research has gone into looking into more powerful machine learning tools to help improve these algorithms, which could be costly and presents its own challenges. Instead, we propose using these programs as a starting point and improving their outputs post-hoc. Effectively, rather than focusing on creating the perfect image processor and reconstructor, we explore techniques on how to perfect an imperfect image processor’s output. 
+
+Our post-hoc improvements can be divided into two parts: error detection and interpolation. Error detection would involve not only determining which segments correspond to seismogram data, but also which segments are part of the same trace and which are part of a different trace. Interpolation would then involve filling in the gaps for any data points that may be missing. A complete signal recovery algorithm would be able to perform both of these processes.
+
+Similar post-hoc algorithms have been proposed in the past. One such algorithm implements the fairly unknown \textit{Burg's method} [CITATION]. This algorithm estimates the signal as an AR process, which models the signal as a linear combination of previous points. is very useful in capturing signal patterns. Notably, the algorithm had been used previously in the vectorization of analog seismograms by determining where in the final trace a data point should go [CITATION]. However, it turns out that this technique was costly, as it required testing $O(n!)$ combinations. It also assumes the data involved is fairly simple with minimal smudges and segmentation errors. Additionally, while Burg's method may be helpful in determining where a data point should go, we found that it is not very helpful in determining if a data point should be used at all. Burg's method is also poor at interpolating data, due to a known tendency of an AR process to extrapolate any signal as a simple decaying sine wave, no matter the data. [CITATION]
+
+Many signal recovery algorithms either focus on error detection or interpolation, but not both. However, the techniques for both are often quite similar. Hence, we proposed an iterative approach that solves both problems simultaneously. By interpolating data more accurately, we can get a sense of which data may be inaccurate and are not part of the final traces. Removing these points then improves interpolation, and the cycle continues. This iterative method became the foundation for our post-hoc algorithm.
+
+\section{Iterative Segment-to-Trace Assignment (IS2TA)}
+
+There are three main procedures in IS2TA: \textit{trace recovery}, \textit{segment assignment}, and \textit{interpolation}. Trace recovery is used to identify and approximate each trace on the seismogram, while segment assignment assigns segments from SKATE to each identified trace. Interpolation is then used to fill in any gaps in the traces. The key is that IS2TA iterates through each of these steps, allowing for better and better segment assignment. The main problem with mapping segments to their corresponding trace is the difficulty in identifying the exact traces without the data to go along with them. However, most methods of segment assignment are bound to get a somewhat close recovery of the trace needed. Hence, our method takes advantage of this hack through an iterative procedure. First, segment assignment is done rather crudely using basic approximations for each trace. After some iterpolation, this new found trace is used as our recovered trace. Segment assignment is performed again more thoroughly using this recovery. By using a better approximation for the trace in the second iteration, our resulting recovery greatly improves.
+
+Formally, IS2TA works as follows. Suppose we start off with an initial guess for the traces $F^{(0)}$, which in our case is based off of the meanlines outputted by SKATE. We then assign SKATE segments to these traces to get an approximation of what the seismic data might be. We can think of each SKATE segment $s_j$ as a collection of points $$s_j = \{(x_{j,0}, y_{j,0}), (x_{j,1}, y_{j,1}), \dots,(x_{j,N_j}, y_{j,N_j}))\}.$$ These points may not be equally spaced apart in the $x$ direction. However, there is a minimum resolution $\Delta x$ that SKATE outputs based on the pixels of the image. We denote the collection of all SKATE segments $\mathcal{S}$. By assigning these data to our initial traces, and interpolating gaps, we arrive with our first trace estimate $F^{(1)}$. We call the elements of $F^{(0)}, F^{(1)}, \dots$ \textit{tracelines}.
+
+Using elements from $\mathcal{S}$, we can obtain better and better approximations for $\mathcal{F}$, the set of true traces, which is unknown. Hence, the goal of IS2TA is to iterate through approximations $F^{(1)} \to F^{(2)} \to F^{(3)} \to \dots$ until we arrive at the true $\mathcal{F}$. Finally, it is important to note that the first step $F^{(0)} \to F^{(1)}$ is fixed. That is, this step is done regardless in order to have an intial assignment of all the segments. Hence, the number of iterations in IS2TA refers to the number of assigments \textit{after} the intial assignment. That is, if IS2TA uses $m$ iterations, then the final traces will be $F^{(m+1)}$. We refer to the first step $F^{(0)} \to F^{(1)}$ as the \textit{initial assignment} and the next step $F^{(1)} \to F^{(2)}$ as the 
+\textit{first} or \textit{initial iteration}.
+
+\subsection{Iterative Procedure}
+The algorithm procedes as follows. Let $F^{(i)}$ be the set of approximate traces after the $(i-1)^{th}$ iteration, where $i \geq 1$, such that every traceline of $F^{(i)}$ is some real function $f^{(i)}_k(x)$, where $0 \leq k < |F^{(i)}| = n$ (Notably, $n$ stays constant through this process for all $i$). In order to prevent using extraneous segments from smudges or metadata, we first filter the set of segments $\mathcal{S}$ to some set of suitable segments $S^{(i)}$, which may or may not change for each iteration. Our goal is to use the elements of $S^{(i)}$ along with the tracelines $F^{(i)}$ to obtain a new set of tracelines $F^{(i+1)}$ that may better approximate $\mathcal{F}$. For every segment $s_j\in S^{(i)}$, we map it to an element of $F^{(i)}$ through the segment assignment map $A^{(i)}$ defined as
+$$A^{(i)}(s_j) =
+\operatorname*{arg\,min}_{f^{(i)}_k\in F^{(i)}}
+\mathcal{L}^{(i)}(f^{(i)}_k, s_j)$$
+The function $\mathcal{L}^{(i)}$ is the \textit{loss function}, which may or may not be different upon each iteration. Note that we map segments and not individual points because we assume that SKATE creates segments that contians points from the same trace. Thus, by perseving segments, we are likely to keep traces intact.
+
+Now, let $S^{(i)}_k$ be the the union of all $s_j$ such that $A^{(i)}(s_j) = f^{(i)}_k$. The issue is this is still not a function, as it may include overlapping segments. That is, there may be points $(x,y_1), (x, y_2)\in S^{(i)}_k$ where $y_1\neq y_2$. To resolve this, we perform what we call an \textit{array conversion function} $C^{(i)}$ (so called since it turns a set of points into a function that can be given by a matrix array). This function is given by
+$$C^{(i)}(S^{(i)}_k, x) = \operatorname*{arg\,min}_{y\;|\;(x,y)\in S^{(i)}_k}
+\mathcal{L}^{(i)}(f^{(i)}_k, (x,y)))$$
+Note that, when there are conflicts, this simply keeps the $y$-coordinate that minimizes the loss function and discards the rest.
+
+For every point $x$ defined in $S^{(i)}_k$, we take the union of all points $(x, C^{(i)}(S^{(i)}_k, x))$ to obtain a new set of functions $\tilde{f}^{(i+1)}_k$.  The last step is to interpolate missing points. We use an interpolation function $\operatorname{Interp}$ which interpolates missing points in each $\tilde{f}^{(i+1)}_k$ to achieve a new function $f^{(i+1)}_k$. That is,
+$$
+f^{(i+1)}_k(x)=
+\begin{cases}
+\tilde{f}^{(i+1)}_k(x), & x\in\operatorname{dom}(\tilde{f}^{(i+1)}_k),\\[6pt]
+\operatorname{Interp}\big[\tilde{f}^{(i+1)}_k\big](x), & x\notin\operatorname{dom}(\tilde{f}^{(i+1)}_k).
+\end{cases}$$
+
+
+
+We then define $F^{(i+1)}$ as the set of all $f^{(i+1)}_k$. The process repeats for each iteration.
+
+\subsection{Initial Trace Recovery from Meanlines}
+The question then becomes how to define $F^{(0)}$, that is, the initial guess of the tracelines, and how we then perform our initial assignment of segments to obtain $F^{(1)}$. We do this by first using the meanlines outputted by SKATE. However, since SKATE is prone to errors in its meanline creation, these errors will only propegate for each of our iterations. For example, since our algorithm does not change the number of tracelines throughout, it is crucial to get the number accurate in the initial guess. Hence, it becomes important to focus on how to improve SKATE meanlines before they are used in IS2TA.
+
+SKATE meanlines are prone to three major problems: (1) incorrect slopes, likely due to metadata confused as seismogram data or too little data to accurately estimate meanlines, (3) too many meanlines caused by two meanlines overlapping each other, and (3) missing meanlines, again due to too little or inaccurate data. Problem (1) can be easily fixed by assuming each meanline must have the same slope (since each trace will have the same trend caused by the rotating barrel drum). Hence, meanlines can be fixed to the median slope. Problem (3) also has a suitable solution: by determining the median gap between meanlines, one could determine where meanlines should go or not go. Fixing problem (2), however, is more complicated, and depends on how we may determine certain meanliens from being extraneous or not.
+
+Our first method, nicknamed \textit{Sze's Algorithm}, determines extraneous meanlines as any meanline in that has an outlier slope determined by an IQR rule. These meanlines are then removed to solve problem (2). However, another method is the pivot method, which instead takes these meanlines and "pivots" them to match the median slope. Then, if the meanline is too close to other meanlines, it is removed. Each line is pivotted along the center points: if all result in a meanline that is too close, it is discarded, otherwise the best one is kept. In the first method, lines are determined ``outliers" merely based on slope, while the second method takes both slope and nearby intervals into account. After both methods, meanlines are then added in large gaps determined by the 3rd quartile interval, essentially "filling in" and meanlines that may be missing. However, if this results in a gap smaller than the original minimum interval length, the two closest meanlines are averaged.
+
+To further improve the accruacy of $F^{(0)}$, these fixed meanlines are adjusted to more closely fit the data for the purposes of segment assignment. Specifically, new lines are created by fitting lines of best fit to the closest 100 points to each meanline that have evenly spaced $x$-coordinates. These tracelines (which can no longer accurately be called meanlines) are then used as our inital guess $F^{(0)}$ of the recovered traces.
+
+Assigning segments then follows the normal IS2TA procedure to obtain $F^{(1)}$. However, the process is greatly simplified. For instance, the function $\operatorname{Interp}$ may be take to be a simple linear interpolation. Of note, however, is our current implementation defines $C^{(0)}$ differentily from the normal procedure: instead of using a loss function, it simply discards any segments that poses conflicts. This makes for a crude estimate, but actually \textit{increases} accuracy by allowing later iterations to make finer adjustments to the tracelines.
+
+\section{Results}
+
+\subsection{Data and Parameters}
+
+To evaluate the performance of IS2TA, we used 65 example images pulled from the SKATE2 web database. This database houses thousands of images with SKATE segments and meanlines already computed and visualized, which made our analysis easier. A subset of 65 of these images were pulled based on visual characteriistics in an effort to have some images rather simple and flat, some with small non-crossing earthquake signals, some with larger earth-quake signals crossing over one or more traces, and some notably complex images with many areas of difficulty. Unfortunately, the true vectorization of these images are unknown and hence unavailable to us, making numerical evaluation impossible. Such a public dataset of analog seismograms in which the vectorization is known and manually verified is either too small or unknown of to the authors. Neverthless, we can still evaluate IS2TA's performance based on visual data by overlaying outputs onto the original image, giving us a sense of its strengths and weaknesses. Most of our results use less than $10$ iterations to obtain results. The iterative power has been shown to be useful for small iterations, but it remains to be shown if this power increases with iterations or saturates at around $10$. 
+
+For our loss function $\mathcal{L}$ in all iterations, we use the mean absolute error between the points in $s_j$ and the points in $f^{(k)}_i$ with the same $x$-coordinate:
+$$\mathcal{L}(f^{(k)}_i, s_j) = \sum_{l=0}^{N_j} \left|f^{(k)}_i(x_{j,l}) - y_{j, l}\right|$$
+
+Addtitionally, we take our interpolation function $\operatorname{Interp}$ to be a modified version of cubic spline interpolation, a method that has been used by various past signal recovery programs \cite{wang_novel_2024}. We found that cubic splines were espeically helpfull for interpolating sections in which the trace cross over other traces. If $\tilde{f}^{(i)}_k$ consists of the points $(x_0, y_0), (x_1, y_1), \dots (x_N, y_N)$, then cubic spline interpolation interpolates every interval $[x_t, x_{t+1}]$ using a cubic polynomial $P_t$ such that
+
+\begin{align*}
+	P_t(x_t) = y_t,&\;\;\;\; P_t(x_{t+1}) = y_{t+1},\\
+	P_t''(x_t) = P_{t-1}''(x_t),&\;\;\;\; P_t''(x_{t+1}) = P_{t+1}''(x_{t+1}).
+\end{align*}
+We also use the so-called \textit{not-a-knot} boundary condition that $P_0 = P_1$ and $P_{N-2} = P_{N-1}$ [CITATION].
+
+However, if $x$ lies in a gap of undefined $x$ values that is notably large, linear interpolation is used instead, using the best fit line $l$ of $\tilde{f}^{(i)}_k$. This prevents traces from having a huge peak or valley in large gaps where it is unlikely to be present. In summary, if $x$ is some point such that $x\notin\operatorname{dom}(\tilde{f}^{(i+1)}_k)$ where $x_t < x < x_{t+1}$, then
+$$
+\operatorname{Interp}\big[\tilde{f}^{(i+1)}_k\big](x)=
+\begin{cases}
+P_t(x), & x_{t+1} - x_t \leq g,\\[6pt]
+l(x), & x_{t+1} - x_t > g
+\end{cases}$$
+In our implementation, we took $g = 100$ based on the pixel dimensions of the images we used. However, we imagin this may be fine tuned, and in particular it would be beneficial if $g \to 0$ for each iteration.
+
+Finally, there comes the question on how to filter out $\mathcal{S}$ for extraneous segments to obtain $S^{(i)}$. Currently, IS2TA removes segments that are too small (specifcally, less than the $q^{th}$ percentile, where $q = 25*(0.5)^{i-1}$) and therefore may correspond to metadata or smudge marks. Before this, however, segments are filtered via a minute mark function which detects what segments correspond to minute marks and removing them.  The current algorithm uses a ``tick mark" detection algorithm. These are based off of tick marks in which the trace moves upward for a moment at each minute. To handle these, we search for segments with large, specific differences in $y$ values are search for a median gap between them to find the minute mark interval. This is then used to find further minute marks which are removed. 
+
+\subsection{IS2TA Successfully Vectorizes Well-Behaved Images}
+
+\begin{figure}[htbp]
+    \centering
+
+    % Row 1
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_good_0.png}
+        \caption{}
+        \label{fig:performance_a}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_good_1.png}
+        \caption{}
+        \label{fig:performance_b}
+    \end{subfigure}
+
+    \vspace{0.5em}
+
+    % Row 2
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_good_2.png}
+        \caption{}
+        \label{fig:performance_c}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_good_3.png}
+        \caption{}
+        \label{fig:performance_d}
+    \end{subfigure}
+
+    \caption{Examples of relatively successful IS2TA performance across iterations.}
+    \label{fig:performance_good}
+\end{figure}
+
+
+Figure \ref{fig:performance_good} showcases several examples of IS2TA on relatively well-behaved images. While these results are certaintly not spot-on, its safe to say these vectorizations are an improvement from dealing with a set of uncategorized segments. It would be much easier, for example, to use these results to then have a user add or adjust segments on each of the traces as they see fit. Indeed, there may be a limit to how automatic we can make the vectorization process, at least without machine learning help. Any singal recovery improvements made before the use of machine learning, however, would still decrease computation time. Thus, although minimal, these results prove to be valuable in the overall challenge of recovering analogue seismograms.
+
+
+\subsection{Iterative Performance Depends on Segment Availability}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/interpolation_first.png}
+    \caption{Result of initial assignment. Segments successfully assigned are labeled as ``observed", while missing gaps are then interpolated.}
+    \label{fig:initial}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/interpolation_second.png}
+    \caption{Result of first iteration. Segments successfully assigned are labeled as ``observed", while missing gaps are then interpolated.}
+    \label{fig:first}
+\end{figure}
+
+In Figures \ref{fig:initial} and \ref{fig:first}, we showcase an example in which IS2TA does well in recovering the original traces through iteration. Note that while the initial segment assignment in Figure \ref{fig:initial} looks fairly inaccurate, results improve substaintially after just one iteration in Figure \ref{fig:first}. This shows the power of our iterative approach in creating accurate segment assignments and recovered traces.
+
+\begin{figure*}[htbp]
+    \centering
+
+    % Column 1
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \textbf{$i=1$}\\[0.5em]
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_1.png}
+            \caption{}
+            \label{fig:a}
+        \end{subfigure}
+
+        \vspace{0.5em}
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_1_0.png}
+            \caption{}
+            \label{fig:d}
+        \end{subfigure}
+    \end{minipage}
+    \hfill
+    % Column 2
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \textbf{$i=2$}\\[0.5em]
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_3.png}
+            \caption{}
+            \label{fig:b}
+        \end{subfigure}
+
+        \vspace{0.5em}
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_2_0.png}
+            \caption{}
+            \label{fig:e}
+        \end{subfigure}
+    \end{minipage}
+    \hfill
+    % Column 3
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \textbf{$i=10$}\\[0.5em]
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_2.png}
+            \caption{}
+            \label{fig:c}
+        \end{subfigure}
+
+        \vspace{0.5em}
+
+        \begin{subfigure}[b]{\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{figures/is2ta_iteration_10_0.png}
+            \caption{}
+            \label{fig:f}
+        \end{subfigure}
+    \end{minipage}
+
+    \caption{Comparison of performance via iterative procedure in IS2TA. Images (a-c) showcase an example in which iteration improves accuracy, while images (d-f) showcase an example in which iteration makes it easier for smudes and crossing to interfere with the result.}
+    \label{fig:iterative_comparison}
+\end{figure*}
+
+
+However, this performance is highly dependent on the image and parameters. In \ref{fig:iterative_comparison}, we can see the effects of iteration beyond $i=1$ for two different seismograms. In Figures \ref{fig:a}-\ref{fig:c}, we see that more iterations makes the resulting trace smoother. Note that all that is changing from iteration to iteration is the value of $q$, or the quartile in which all segments lengths below are discarded. Thus, by decreasing $q$, more segments are kept, which allows the trace to be more accurate. Note it is crucial to filter out segments beforehand, as some segments may be the result of smudges and errors. Only once we have a good estimate of the trace may we use smaller segments for a more accurate traceline. It is also crucial to use more segments with each iteration, otherwise the performance would stay the same.
+
+In fact, we can see this more clearly in Figures \ref{fig:d}-\ref{fig:f}, in which iteration actually hinders performance beyond $i=1$. As $q$ decreases, it forces IS2TA to use segments that correspond to smudges. This makes it use segments that are farther away from the true trace, which cascades to less and less accurate tracelines.
+
+It is clear from these results that in order to increase performance, $S^{(i)}$ must increase in size as $i$ increases. However, how it increases needs to be more finely tuned to increase the amount of useful data whilre simultaenously preventing inaccurate segments from being used, and this may depend on the image.
+
+\subsection{Cubic Spline Interpolation Fails At Higher and Low Frequencies}
+
+\begin{figure}[htbp]
+    \centering
+
+    % Row 1
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_bad_0.png}
+        \caption{}
+        \label{fig:bad_a}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_bad_2.png}
+        \caption{}
+        \label{fig:bad_b}
+    \end{subfigure}
+
+    \vspace{0.5em}
+
+    % Row 2
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_bad_1.png}
+        \caption{}
+        \label{fig:bad_c}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\columnwidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/is2ta_performance_bad_3.png}
+        \caption{}
+        \label{fig:bad_d}
+    \end{subfigure}
+
+    \caption{Examples in which IS2TA fails to interpolate or match the desired trace.}
+    \label{fig:performance_bad}
+\end{figure}
+
+Cubic spline interpolation has been shown to be useful in vectorization of analog seismograms. Indeed, our interpolation methods proves well for some images such as in Figures \ref{fig:initial} and \ref{fig:first}. However, these are results on a rather well-behaved image. In general, on higher frequency images, IS2TA tends to fail at correctly interpolating between segments, as seen in Figure \ref{fig:performance_bad}. A major reason why this is so is because we have been using spline interpolation, which can only fill in a curve with wavelength equal to the interpolating gap. This effect is most clearly seen in Figure \ref{fig:bad_c}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/final_traces.png}
+    \caption{Final traces given by IS2TA. Note the large spikes in the final result that are the result of interpolation of small intervals.}
+    \label{fig:full_traces}
+\end{figure}
+
+Our interpolation also fails for smaller gaps in which the trace is flat, what we might think of as lower frequencies. This is because for small gaps, the ideal interpolation is just a straight line. By forcing a cubic spline, it necessary creates a high frequency interpolation, which is viewed as a ``spike" as seen in Figure \ref{full_traces}. There may be methods to remove this directly by looking specifically for spikes, or one could create a ``minumum gap" to determine if linear interpolation should be used instead.
+
+\subsection{Meanline Methods Have Subtle But Crucial Differences}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/meanlines.png}
+    \caption{Meanline data as outputted by SKATE.}
+    \label{fig:meanline_data}
+\end{figure}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figures/tracelines.png}
+    \caption{Initial tacelines calculated by meanlines. Note these are closer to the actual traces, but do not serve as accurate meanlines.}
+    \label{fig:traceline}
+\end{figure}
+
+In Figures \ref{fig:meanline_data} and \ref{fig:traceline}, we showcase the difference between the SKATE meanlines and the initial trace recovery $F^{(0)}$ given by IS2TA. Note that the tracelines in \ref{fig:traceline} improve upon the SKATE meanlines for the purposes of segment assignment by removing extraneous slopes and filling in missing meanlines. These tracelines are a massive imrpovement from the SKATE meanlines, which would originally be impossible to map to specific traces. 
+
+The accuracy of the tracelines is highly dependent on the accuracy of the meanlines, and hence, much of IS2TAs accuracy in creating accurate traces is dependent on fixing the SKATE meanlines. We should note that we would prefer to remedy these meanlines without using segments as much as possible. While the tracelines in $F^{(0)}$ are created using a pseuo-linear fitting process, we cannot fix the meanlines much more by fitting to the data because we do not know what data are accurate without first having accuracte tracelines. After all, this is what our iterative process later in the pipeline tackles. Thus, it would be beneficial if we could make meanlines as accurate as possible by using the SKATE meanlines alone.
+
+\begin{figure*}[htbp]
+    \centering
+
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/meanlines_sze.png}
+        \caption{}
+        \label{fig:meanline_sze}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/meanline_pivot.png}
+        \caption{}
+        \label{fig:meanline_pivot}
+    \end{subfigure}
+
+    \caption{Comparison of the ``Sze" (a) and ``Pivot" (b) meanline methods. Area marked in pink denotes start of a missing meanline.}
+    \label{fig:meanline_comparison}
+\end{figure*}
+
+Currently, IS2TA has two viable meanline methods that are similar overall but produce subtle differences, depicted in Figure \ref{fig:meanline_comparison}. In the Sze method, the meanline slopes are more inaccurate, and the algorithm ends up missing a trace near the top of the bottom third of the image (in pink). The pivot however seems to have more accurate meanlines closely following the data, but still misses a completely different trace. Thus, both a suspectible to errors that would have drastically different results. More research needs to go into finding a suitable meanline algorithm that can cover both these cases.
+
+\section{Future Work}
+
+\subsection{Determination of Functional Parameters}
+\subsubsection{Modification of Current Interpolation and Loss Functions}
+Finding sutiable $\mathcal{L}$ and $\operatorname{Interp}$ is crucial to IS2TA. Currently, we have implmeneted cubic spline interpolation, Cubic splines allow traces to follow the peaks and valleys in seismogram data, which as previoulsy noted allows the estimated traces to match the correct data points even when the traces cross data points. However, a notable problem is that it is not properly adjusted for gaps that are too \textit{small}. In these cases, spline interpolations cause enourmous spikes in the data when a straight line may be more appropriate. While we could do something similar as we did with large gaps and interpolate small ones with straight lines, this may hinder the algorithms ability for traces to ``reach" far data that crosses traces, hindering its ability to improve on each iteration.
+
+It is also ill-suited for large gaps in a high-frequency trace, as it is impossible to match the curves of the true data. To remedy this, there may need to be a better determination on what segments are used for interpolation, as too many segments may be getting removed causing these large gaps. Additionally, data from the tracelines Fourier transform could be used to determine what the frequencies of the interpolation may be, and a Fourier interpolation method could then be used. This interpolation method could involve bandwidthing the signal, or using a complex optimization method which is discussed in more detail in section \ref{sec:fourier}.
+
+Additionally, our loss function is taken to be the mean absolute error for all iterations, but there may be more complicated loss functions that take into account smoothness of the segment and trace data that may be better suited. Consider, for example, the following loss function:
+
+$$\mathcal{L}(f^{(i)}_k, s_j) = \frac{1}{N}\sum_{l=0}^{N_j}\left(f^{(k)}_i(x_{j,l}) - y_{j,l}\right)^2 + \lambda D$$
+where
+$$ 
+\begin{aligned}
+D &= \left(\frac{y_{j,0} - 2f^{(i)}_k(x_{j,0}-\Delta x)+ f^{(i)}_k(x_{j,0}-2\Delta x)}{(\Delta x)^2}\right. \\
+&\quad + \left. \frac{f^{(i)}_k(x_{j,N_j}+2\Delta x) - 2f^{(i)}_k(x_{j,N_j}+\Delta x) + y_{j,N_j}}{(\Delta x)^2}\right).
+\end{aligned}
+$$
+
+Hence, the function $\mathcal{L}$ is the mean squared error with a regularlization term determined by the finite difference estimate for the second derivative at the endpoints, assuming $s_j$ is made part of $f^{(i)}_k$. This function would account for both closeness to the trace and whether the segment keeps the trace smooth, which would prevent inaccurate segments from being assigned to the trace (for example, smudges or segments part of another trace that just happen to be close).
+\subsubsection{Using Fourier Optimization to Determine Loss}
+\label{sec:fourier}
+
+Another option is minimizing the $L^1$ norm of its Fourier transform. In its discrete form, this would look like the following: Let $v := v(f^{(i)}_k, s_j)$ be the vector in which the points $(x_{j,0}, f^{(i)}_k(x_{j,0})), \dots (x_{j,N_j}, f^{(i)}_k(x_{j,N_j}))$ (that is, the points in the traceline that correspond to the $x$-coordinates in the segment) are replaced by the points in the segment $(x_{j,0}, y_{j,0}), \dots (x_{j,N_j}, y_{j,N_j})$. We use the discrete Fourier transform (DFT) matrix $W$ to convert $v$ into its Fourier transform. Then, our loss function is defined as
+
+$$\mathcal{L}(f^{(i)}_k, s_j) = ||W v(f^{(i)}_k, s_j)||_1$$
+
+One could think of this as promoting sparsity in the frequencies of the signal, which in turn leads to a smooth, less chaotic signal. The motivation behind using $L^1$ minimization first comes from the \textit{Lucas Phenomenon} [CITATION] which was eventually formalized as the Donoho-Stark Uncertainty principle [CITATION]. This shows how under certain conditions, discrete sampled signals with missing frequency data can be completely recovered by minimizing the $L^1$ norm of the signal. This is useful in bandlimited signals in which frequency information was lost as has been known to be used several times in signal processing. 
+
+The Lucas Phenomenon raises the question on why the entire traceline cannot be approximated this way without an iterative approach. While many attempts have been made on improving estimates CITATION], the conditions laid out by the Donoho-Stark Uncertainty principle are disappointing in practice and usually require the signal to be sufficiently bandlimited and amplitude information to be sufficiently known. Additionally, the full minimization problem subject to proper constraints would take the form of a second-order cone programming problem [CITATION], which would be extremely costly to compute.
+
+However, $L^1$ minimization has been shown to still give approximate results [CITATION]. Notably, rather than trying to recover frequencies by optimizing the amplitudes, one could recover amplitudes by optimizing the frequencies due to the invertibility of the Fourier transform. This technique is known as Fourier optimization and has been used once before as a way to interpolate time-series data [CITATION]. Indeed, this method could also be a substitute for our current interpolation method. However, as noted, this method would prove costly and its accuracy would be subject to how large the interpolation gap is.
+
+That being said, we theorize that if $L^1$ minimization has proved to be good at interpolating data by promoting sparsity in frequency space, it can also be used to classify poorly digitized segments as a loss function in IS2TA by putting a cost on the smoothness of the segment.
+
+
+\subsection{Accurate Segment Detection and Minute Marks}
+
+Another unanswered question is the best way to find the set of all suitable segments $S^{(i)}$ at each iteration. At present, we do not change this set throughout IS2TA, but it updating upon each iteration as better estimates for the trace become available may prove to be more accurate. Our current remedies prevent lots of smudges and metadata points from being included in this set, yet still leave many inaccruate segments that are then used in the traceline recovery. A more thorough approach than minute mark detection and outlier length filtering to determining $S^{(i)}$ may be necessary.
+
+Minute mark detection is also important to determine the minute mark spacing in the seismogram, which is an important peice of metadata that may be used for further post-processing. Two main issues with the current ``tick mark" approach is that a few minute marks still go undetected, and the data from them are interpolated rather than just being shifted back down onto the trace. A more accurate detection function would shift the data down to more accurately use all the data available. We also call attention to this as this detection procedure is not universal: it focuses only on one specific type of tick mark. Some tick marks leave gaps in the signals, so this search algorithm would fail. A different function is likely needed for different scenarios. However, this is not a major issue, as the rest of the algorithm holds regardless of the implementation of the tick mark detection function.
+
+\subsection{Cleaning and Distortion Correction}
+
+After IS2TA, each trace is essentially vectorized. There are still necessary post-processing steps needed to help clean and fix the resulting vectorization. For example, one can ``clip" large spikes in the traces causes by poor interpolation, or one can transform the data to fix for the barrel drum distortion. Notably, each post-processing step is much easier to perform due to having a complete vectorization. However, IS2TA does not currently perform either of these steps.
+
+Another problem is that SKATE tends to output inaccurate segments placed well before the beginning of each trace. What this means is the traces that IS2TA outputs then ``begin" well before the actual trace starts. To filter these out, we can find large chunks of interpolated segments at the beginning of the signal: these indicate gaps between the incorrect start given by the inaccurate segments and the real start of the trace. These gaps are then removed and a common starting $x$-coordinate is found. While this method has worked for many images, it still needs to be fine tuned.
+
+Finally, the resulting traces still need to be ``glued" together to create one, continuous, vectorized trace. This process is not as simple as simply matching endpoints to endpoints, as this may skew the continuity of the data. To ensure an accurate, continuous signal, a better approach may be to fit a trendline using a subset of the endpoints, and matching endpoint-trendlines together for each trace.
+
+
+\printbibliography[heading=bibintoc]
+
+
+
+\end{document}

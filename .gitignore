@@ -1,0 +1,14 @@
+hough.py
+example_image_matrix.npy
+Segment_Algorithm_Testing.ipynb
+
+plots/
+SKATE_Data/
+
+__pycache__/
+*.pyc
+*.egg-info/
+.ipynb_checkpoints/
+
+.DS_Store
+.vscode/
