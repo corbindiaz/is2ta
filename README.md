@@ -21,9 +21,9 @@ conda activate is2ta
 
 ## How it works
 
-1. **Meanlines to tracelines.** SKATE meanlines are fixed using `meanline_func`. The fixed meanlines are refit to the nearest data points to give the initial tracelines `F(0)`.
-2. **Initial assignment (`F(0)` to `F(1)`).** Each segment is assigned to the closest traceline, short segments are dropped, and segments that conflict on y-values are discarded. Gaps are interpolated.
-3. **Iterations (`F(i)` to `F(i+1)`).** Each segment is assigned to the traceline that minimizes `loss_function`. Minute marks are removed, short segments are filtered, and the segments are converted to a trace array, keeping the best y-value wherever segments conflict. Gaps are interpolated so the next iteration starts from a better traceline.
+1. **Meanlines to tracelines:** SKATE meanlines are fixed using `meanline_func`. The fixed meanlines are refit to the nearest data points to give the initial tracelines `F(0)`.
+2. **Initial assignment:** Each segment is assigned to the closest traceline, short segments are dropped, and segments that conflict on y-values are discarded. Gaps are interpolated.
+3. **Iterations:** Each segment is assigned to the traceline that minimizes `loss_function`. Minute marks are removed, short segments are filtered, and the segments are converted to a trace array, keeping the best y-value wherever segments conflict. Gaps are interpolated so the next iteration starts from a better traceline.
 
 ### Outputs
 
@@ -40,9 +40,9 @@ conda activate is2ta
 | Parameter | Default | Description |
 |---|---|---|
 | `iterations` | `1` | Number of assignment passes after the initial assignment. Must be at least 1. The report finds gains from a few iterations, with results depending on the image; more is not always better |
-| `meanline_func` | `sze_ml` | Fixes SKATE meanlines |
-| `loss_function` | absolute error `abs(Y - y)` | Decides which traceline a segment is assigned to |
-| `interpolate_func` | `spline_interpolate` | Fills gaps in a trace |
+| `meanline_func` | Sze Method | Fixes SKATE meanlines |
+| `loss_function` | MAE | Decides which traceline a segment is assigned to |
+| `interpolate_func` | Cubic Spline Interpolation | Fills gaps in a trace |
 | `minute_mark_func` | `minute_mark_jump_func` | Detects and removes minute mark segments |
 | `initial_array_func` | `array_transform` | Array conversion for the initial assignment (discards conflicting segments) |
 | `array_func` | `array_transform(type = 'complex')` | Array conversion for each iteration (resolves conflicts per x-value) |
@@ -50,7 +50,6 @@ conda activate is2ta
 | `segment_filter` | 25th percentile, halved each iteration | Segment filter for each iteration |
 | `max_gap` | `100` | Largest x gap filled by the main interpolation method |
 | `debug` | `None` | Image array. If given, meanline and traceline plots are saved |
-| `output` | `'output'` | Folder for debug plots |
 
 ## Writing your own functions
 
@@ -71,10 +70,8 @@ is2ta(segments, meanlines, iterations = 2, loss_function = [squared, lambda Y, y
 **Segment filters.** A filter is any function `f(segment_lengths, iteration)` that returns a minimum length:
 
 ```python
-# keep only the longest 75% of segments at first, relaxing by 30% each iteration
 is2ta(segments, meanlines, iterations = 4,
       segment_filter = quantile_segment_filter(0.25, 0.7))
 
-# fixed length cutoff of 20 points
 is2ta(segments, meanlines, segment_filter = lambda lengths, i: 20)
 ```
